@@ -59,7 +59,7 @@ _TIME_SCOPES = {
 }
 
 _INTENT_SUM = ("合计", "总和", "总额", "一共", "总共", "花了多少", "总花费", "总计")
-_INTENT_COUNT = ("多少笔", "几笔", "次数", "多少次", "几次")
+_INTENT_COUNT = ("多少笔", "几笔", "多少条", "几条", "次数", "多少次", "几次")
 _INTENT_AVG = ("平均", "均值")
 
 
@@ -202,14 +202,22 @@ def ask(question: str, db_path=None, client=None) -> Answer:
         answer_text = f"{int(value)} 条记录"
         unit = "条"
     elif intent == "avg":
-        value = (sum(r["amount"] for r in fin) / len(fin)) if fin else 0.0
-        answer_text = f"{value:.2f} 元（平均）"
+        if fin:
+            value = sum(r["amount"] for r in fin) / len(fin)
+            answer_text = f"{value:.2f} 元（平均）"
+        else:
+            # The average of zero amounts is undefined. Reporting 0.00 would
+            # fabricate a confident number for someone with no money rows.
+            value = None
+            answer_text = "没有含金额的记录，无法计算平均值"
         unit = "元"
     else:  # sum
         value = sum(r["amount"] for r in fin) if fin else 0.0
         answer_text = f"{value:.2f} 元"
         unit = "元"
 
+    # A guidance answer (value None) has no rows to trace back.
+    provenance_rows = [] if value is None else (fin or rows)
     provenance = [
         {
             "source": r.get("source"),
@@ -221,7 +229,7 @@ def ask(question: str, db_path=None, client=None) -> Answer:
             "direction": r.get("direction"),
             "canonical_id": cid,
         }
-        for r in fin or rows
+        for r in provenance_rows
     ]
 
     sources = sorted({r["source"] for r in rows}) if rows else []

@@ -4,6 +4,35 @@ All notable changes to MineKG are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/).
 
+## [0.4.0] - 2026-11-10
+
+### Fixed
+
+- **同一条记录只计一次。** 此前 linkage 按“每出现一个实体”写一条边：一条支付宝记录若同时提到
+  `张三`（交易对方）和 `小张`（正文），两个称呼都会归并到 `person:张三`，于是该记录在 edges
+  里出现两次；`records_for_canonical` 的 JOIN 把它返回两次，`ask` 的合计/计数/来源表随之翻倍。
+  实测：一条 200.00 元的记录被回答成 “400.00 元”，来源表重复同一行，link 报告也把 1 条记录
+  显示为 2 条。现在同一条记录对同一个 canonical 只写一条边，金额与来源均按真实行数计算。
+- **逐行来源的行号改为 1-based，与编辑器一致。** 此前微信、笔记、银行三个 adapter 使用 0-based
+  的列表下标，只有支付宝是 1-based：笔记文件第 1 行记为 0、微信第 1 个消息块记为 0、银行第 4 行
+  记为 3。现在四个 adapter 的 `provenance.line` 都等于文件中的真实行号。
+- **`minekg ask` 按提问类型作答，不再编造平均值。** “有多少条 / 几条” 此前未识别为计数意图，
+  含“资金往来”的问题会被当成求和并返回金额；现在这两种问法都返回条数。对没有任何含金额记录的
+  人问平均时，此前返回看似确定的 “0.00 元（平均）”，现在返回 “没有含金额的记录，无法计算平均值”
+  且不附来源行。
+- **README 不再把已交付的交互式 resolve 说成未交付。** `README.md` / `README.en.md` 此前仍称
+  `resolve` 只打印后续功能提示，且路线图把 “交互式 resolve” 标为未完成；v0.3.0 已交付
+  `minekg resolve` 的 y/n/s/q 复核，现按实际行为改写说明，并把路线图拆成已完成的
+  “交互式 resolve 复核”与仍未完成的“更多银行解析器”。
+
+### Changed
+
+- 版本号在所有表面同步升至 0.4.0：`VERSION`、`pyproject.toml`、`minekg.__version__`、
+  `web/site.json`（`meta.implementation_version`、`meta.content_version`、demo 说明与 footer
+  `· v0.4.0`）、README/README.en 演示版本说明、`docs/demo-results.json`（0.4.0 下重录，输出不变）。
+  新增 `tests/test_v040_fixes.py` 作为严格 lockstep guard，并把两个旧测试里写死的 0.3.0 改为
+  从 `minekg.__version__` 派生。
+
 ## [0.3.0] - 2026-10-12
 
 ### Fixed

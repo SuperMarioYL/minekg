@@ -44,7 +44,7 @@ def parse_lines(lines: list, file_path: str) -> list:
             Record(
                 source=NOTES,
                 raw_row=line.strip(),
-                provenance=Provenance(file=file_path, line=idx),
+                provenance=Provenance(file=file_path, line=idx + 1),
                 ts=ts,
                 content=content,
             )

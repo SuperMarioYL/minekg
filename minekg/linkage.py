@@ -188,6 +188,10 @@ def link(records: list, client=None) -> LinkageResult:
 
     # 4) build aliases + edges
     for rec in records:
+        # One record is one KG row: two surface forms folding onto the same
+        # canonical must not create two edges, or every downstream JOIN would
+        # return (and sum) that record twice.
+        linked: set = set()
         for ent in rec.entities:
             cid = ent.canonical_id
             if not cid:
@@ -195,7 +199,9 @@ def link(records: list, client=None) -> LinkageResult:
             res.aliases.setdefault(cid, [])
             if ent.surface_form not in res.aliases[cid]:
                 res.aliases[cid].append(ent.surface_form)
-            res.edges.append((rec.record_id, cid))
+            if cid not in linked:
+                linked.add(cid)
+                res.edges.append((rec.record_id, cid))
             # append a copy with canonical id set
             res.entities.append(
                 Entity(

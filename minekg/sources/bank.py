@@ -165,7 +165,7 @@ def parse_lines(lines: list, file_path: str) -> list:
             _flush()
             started = True
             cur_date = _normalise_date(m.group(1))
-            cur_line_no = idx
+            cur_line_no = idx + 1
             rest = line.strip()[m.end():].strip()
             cur_tokens = _split_tokens(rest)
         elif started:

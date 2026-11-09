@@ -240,7 +240,11 @@ class TestResolveTui:
 
 
 # ---------------------------------------------------------------------------
-# m12 — v0.3.0 version surfaces in lockstep + recorded-demo truth
+# m12 — version surfaces in lockstep + recorded-demo truth
+#
+# These assertions follow the current package version instead of a frozen
+# number; tests/test_v040_fixes.py carries the strict version pin so this file
+# never goes stale on the next bump.
 # ---------------------------------------------------------------------------
 
 
@@ -251,23 +255,23 @@ class TestVersionBump:
         from minekg.cli import app
 
         out = CliRunner().invoke(app, ["--version"]).output
-        assert "0.3.0" in out
         assert __version__ in out
 
     def test_version_surfaces_lockstep(self):
         from minekg import __version__ as v
 
-        assert v == "0.3.0"
         assert (REPO_ROOT / "VERSION").read_text("utf-8").strip() == v
         pyproject = (REPO_ROOT / "pyproject.toml").read_text("utf-8")
         m = re.search(r'^version = "([^"]+)"', pyproject, re.M)
         assert m and m.group(1) == v
 
     def test_site_json_version(self):
+        from minekg import __version__ as v
+
         site = json.loads((REPO_ROOT / "web/site.json").read_text("utf-8"))
-        assert site["meta"]["implementation_version"] == "0.3.0"
-        assert "v0.3.0" in site["footer"]["tag"]["zh"]
-        assert "v0.3.0" in site["footer"]["tag"]["en"]
+        assert site["meta"]["implementation_version"] == v
+        assert f"v{v}" in site["footer"]["tag"]["zh"]
+        assert f"v{v}" in site["footer"]["tag"]["en"]
 
     def test_demo_results_matches_live_run(self):
         demo = json.loads(
@@ -283,9 +287,11 @@ class TestVersionBump:
         assert json.loads(proc.stdout) == recorded
 
     def test_readme_demo_mentions_current_version(self):
+        from minekg import __version__ as v
+
         zh = (REPO_ROOT / "README.md").read_text("utf-8")
         en = (REPO_ROOT / "README.en.md").read_text("utf-8")
-        assert "v0.3.0 的真实规则导入" in zh
+        assert f"v{v} 的真实规则导入" in zh
         assert "v0.1.0 的真实规则导入" not in zh
-        assert "on v0.3.0" in en
+        assert f"on v{v}" in en
         assert "on v0.1.0" not in en

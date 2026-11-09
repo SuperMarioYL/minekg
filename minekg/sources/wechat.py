@@ -71,13 +71,13 @@ def parse_lines(lines: list, file_path: str) -> list:
             # normalise the T separator to a space
             current_ts = current_ts.replace("T", " ")
             current_speaker = m.group(2).strip()
-            block_start_line = idx
+            block_start_line = idx + 1
         elif stripped:
             if current_ts is None and current_speaker is None:
                 # fallback shape: standalone line, treat as a body-only record
                 current_ts = None
                 current_speaker = None
-                block_start_line = idx
+                block_start_line = idx + 1
                 body.append(stripped)
                 flush(idx + 1)
             else:

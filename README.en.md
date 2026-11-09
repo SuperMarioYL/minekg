@@ -64,7 +64,7 @@ minekg ask "2025 年和小张相关的资金往来合计"
 minekg ask "2025 年和小张相关的记录有多少条"
 ```
 
-link rebuilds the target SQLite graph; it is not an incremental merge into an unrelated existing database. resolve currently prints a future-feature notice and cannot confirm identities interactively.
+link rebuilds the target SQLite graph; it is not an incremental merge into an unrelated existing database. resolve reviews the ambiguous pairs reported by link one by one and lets you confirm the merge, split a form out, skip it, or quit; it shares the same --records graph as link/ask.
 
 ## Capabilities and integrations
 
@@ -91,7 +91,7 @@ Queries support the implemented person/time/aggregation rules rather than arbitr
 
 ## Recorded demo
 
-Real rule-based import, linkage and SQLite querying on v0.3.0. No real personal data, model request or bank-PDF acceptance is involved; the temporary database is removed afterward.
+Real rule-based import, linkage and SQLite querying on v0.4.0. No real personal data, model request or bank-PDF acceptance is involved; the temporary database is removed afterward.
 
 [Inputs, commands and complete output](docs/demo-results.json)
 
@@ -102,7 +102,8 @@ Real rule-based import, linkage and SQLite querying on v0.3.0. No real personal 
 - [x] Export adapters and rule/optional-model entity processing.
 - [x] SQLite linkage, simple queries and row provenance.
 - [x] Ambiguity reporting.
-- [ ] Interactive resolve and more bank parsers.
+- [x] Interactive resolve review.
+- [ ] More bank parsers.
 - [ ] Improved linkage quality and query semantics.
 
 No hosted household/team ledger or paid synchronization service is provided.
