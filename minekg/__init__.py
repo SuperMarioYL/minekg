@@ -185,13 +185,22 @@ def from_jsonl(path: os.PathLike | str) -> list:
 
 
 def read_text(path: os.PathLike | str) -> str:
-    """Read a text file trying common Chinese encodings."""
+    """Read a text file trying common Chinese encodings.
+
+    A UTF-16 BOM (the Windows Excel "Unicode text" export form) is detected
+    first so UTF-16 exports decode instead of turning into NUL-interleaved
+    mojibake. Truly undecodable bytes raise ``UnicodeDecodeError`` rather
+    than being hidden behind replacement characters and parsed as zero rows.
+    """
     path = Path(path)
     raw = path.read_bytes()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16")
     for enc in ("utf-8-sig", "utf-8", "gb18030", "gbk"):
         try:
             return raw.decode(enc)
         except UnicodeDecodeError:
             continue
-    # last resort: ignore undecodable bytes
-    return raw.decode("utf-8", errors="replace")
+    # Surface the decode failure to the caller instead of silently replacing
+    # bytes a parser would then read as garbage.
+    return raw.decode("utf-8")

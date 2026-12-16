@@ -61,7 +61,7 @@ def _surname(name: str) -> str | None:
     while s.endswith("*") or s.endswith("＊"):
         s = s[:-1]
     # strip honorific suffix chars
-    while len(s) >= 3 and s[-1] in _SUFFIX:
+    while len(s) > 1 and s[-1] in _SUFFIX:
         s = s[:-1]
     # strip colloquial prefix
     while len(s) >= 2 and s[0] in _PREFIX:
@@ -81,7 +81,7 @@ def _person_key(surface: str) -> tuple:
     masked = s.endswith("*") or s.endswith("＊")
     while s.endswith("*") or s.endswith("＊"):
         s = s[:-1]
-    while len(s) >= 3 and s[-1] in _SUFFIX:
+    while len(s) > 1 and s[-1] in _SUFFIX:
         s = s[:-1]
     while len(s) >= 2 and s[0] in _PREFIX:
         s = s[1:]
@@ -184,7 +184,7 @@ def link(records: list, client=None) -> LinkageResult:
 
     # 3) optional qwen disambiguation for ambiguous person pairs
     if client is not None and res.ambiguities:
-        _qwen_disambiguate(res, client)
+        _qwen_disambiguate(res, records, client)
 
     # 4) build aliases + edges
     for rec in records:
@@ -215,15 +215,39 @@ def link(records: list, client=None) -> LinkageResult:
     return res
 
 
-def _qwen_disambiguate(res: LinkageResult, client) -> None:
+def _undo_merge(records: list, amb: Ambiguity) -> None:
+    """Reset a rejected surname merge back to its own canonical.
+
+    Pass 2 rewrote the surname mention's entities to the full-name canonical
+    before the model was consulted. Rejection must undo that rewrite before
+    pass 4 builds aliases and edges, otherwise the merge would stay in the KG
+    with no ambiguity left for ``minekg resolve`` to review.
+    """
+    old_cid = amb.canonical_id
+    surface = amb.surface_forms[0]
+    kind, key = _person_key(surface)
+    if kind != "surname":
+        return
+    own_cid = f"person:{key}"
+    for rec in records:
+        for ent in rec.entities:
+            if (
+                ent.type == PERSON
+                and ent.canonical_id == old_cid
+                and ent.surface_form == surface
+            ):
+                ent.canonical_id = own_cid
+                ent.confidence = 0.7
+
+
+def _qwen_disambiguate(res: LinkageResult, records: list, client) -> None:
     """Ask qwen to confirm/reject each flagged ambiguous pair.
 
-    Mutates ``res.ambiguities`` in place: confirmed pairs keep their
-    canonical; rejected ones are dropped (the surname mention keeps its own
-    ``person:<surname>`` canonical).
+    Confirmed pairs keep their merged canonical and stay in
+    ``res.ambiguities``. Rejected pairs are undone on ``records`` (the
+    surname mention returns to its own ``person:<surname>`` canonical) and
+    dropped from ``res.ambiguities``.
     """
-    from openai import OpenAI  # noqa: F401  (client already typed loosely)
-
     keep = []
     for amb in res.ambiguities:
         a, b = amb.surface_forms[0], amb.surface_forms[-1]
@@ -245,7 +269,8 @@ def _qwen_disambiguate(res: LinkageResult, client) -> None:
             if m:
                 data = json.loads(m.group(0))
                 if data.get("same") is False:
-                    continue  # drop the merge
+                    _undo_merge(records, amb)
+                    continue
             keep.append(amb)
         except Exception:
             keep.append(amb)  # on failure, keep the rule proposal
