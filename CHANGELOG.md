@@ -4,6 +4,49 @@ All notable changes to MineKG are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/).
 
+## [0.5.0] - 2026-12-17
+
+### Fixed
+
+- **qwen 否决的姓氏归并会真正撤销。** 此前 linkage 先把姓氏称呼的 entity 改写到全名
+  canonical，qwen 回答 `{"same": false}` 时只从歧义列表中删掉该条，别名和边仍按合并后的
+  canonical 写入图谱，既留下错误关联又没有歧义行可供 `minekg resolve` 复核。现在否决时先把
+  受影响实体恢复为各自的 `person:<姓氏>` canonical，再丢弃歧义记录；确认合并与纯规则模式
+  （`client=None`）的合并 + 歧义报告行为不变。
+- **`minekg ask` 只按 person 别名匹配人物。** 此前 `_find_person` 扫描全部类型的别名并按
+  字符串长度取最长匹配，问题里的 “上个月” 等更长的 time 别名会压过 “小张”，导致聚合到错误
+  实体并给出看似确定的 0.00 元。现在别名查询限定 `canonical_id LIKE 'person:%'`，其余最长匹配
+  与未知人物引导行为不变。
+- **`minekg ingest` 不再用零记录覆盖已有的 records.jsonl。** 空目录、只有未识别文件的目录、
+  或表头损坏导致解析出 0 条记录的导出，此前会无条件以写模式打开目标文件并清空原有记录，还以
+  退出码 0 报告成功。现在库层在零记录或任一已识别文件解析失败时抛出 `IngestError` 且不触碰
+  目标文件，JSONL 改为同目录临时文件 + `os.replace` 原子替换；CLI 打印黄色错误并以退出码 1
+  结束，有效导出行为不变。
+- **失败的 `minekg link` 会保留上一份可用图谱，重复 link 不再累加。** 此前 CLI 先 `reset_db`
+  再分连接写入，中途失败会毁掉原有记录/别名/边及手工 resolve 结果；`kg.link_records` 则完全
+  不重置，重复调用会重复写入实体和边并把一次 200.00 元算成 400.00 元。现在统一通过
+  `kg.rebuild_db` 在目标目录的临时库中从零构建并原子替换目标文件，任何异常都会删除临时库并
+  保留旧库；CLI `link` 也走同一路径。
+- **两字尊称（张总 / 张经理 / 李姐）按姓氏归并或标记。** 此前后缀剥离只处理 `len(s) >= 3`，
+  两字尊称被当作全名或截成错误键 `张经`，无法与全名合并也不产生歧义报告。现在 `len(s) > 1`
+  即可剥离总/哥/姐/老板/经理/师傅等后缀，真实姓名（如张三）不受影响。
+- **UTF-16 导出正确解码。** 此前仅尝试 utf-8-sig / utf-8 / gb18030 / gbk，带 BOM 的 UTF-16LE
+  （Windows Excel “Unicode 文本”）会落入 `errors="replace"` 变成夹杂 NUL 的乱码并解析出 0 条
+  记录。现在优先检测 UTF-16 BOM 并用 `utf-16` 解码；真正无法解码的字节会抛出
+  `UnicodeDecodeError`，不再静默返回零记录。
+- **畸形 config.json 回退到规则模式。** 此前 `[]`、`null` 或非字符串的 `dashscope_api_key`
+  会绕过仅捕获 `OSError/JSONDecodeError` 的加载逻辑，导致 `minekg config` 与 `minekg link`
+  直接崩溃。现在两个加载点都把非 dict 配置视为空配置、把非字符串或空的 key 视为未配置，
+  有效配置的掩码输出与 `--show` 行为不变。
+
+### Changed
+
+- 版本号在所有表面同步升至 0.5.0：`VERSION`、`pyproject.toml`、`minekg.__version__`、
+  `web/site.json`（`meta.implementation_version`、`meta.content_version`、demo 说明与 footer
+  `· v0.5.0`）、README/README.en 演示版本说明、`docs/demo-results.json`（0.5.0 下重录，输出不变）。
+  新增 `tests/test_v050_fixes.py` 补全本轮回归测试与严格的 0.5.0 lockstep guard，旧的
+  `tests/test_v040_fixes.py` 版本断言改为跟随当前包版本。
+
 ## [0.4.0] - 2026-11-10
 
 ### Fixed

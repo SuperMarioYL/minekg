@@ -18,7 +18,9 @@ Schema::
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -231,17 +233,46 @@ def all_canonical_persons(path: Optional[str] = None) -> list:
         conn.close()
 
 
+def rebuild_db(records: list, result: LinkageResult, path: Optional[str] = None) -> None:
+    """Build a fresh KG and atomically replace ``path`` only on success.
+
+    The new database is written to a temp file in the target directory and
+    swapped in with ``os.replace``; a failure at any point leaves the previous
+    database untouched. Repeated rebuilds never accumulate duplicate rows.
+    """
+    target = Path(str(path or db_path()))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
+    )
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        reset_db(str(tmp_path))
+        write_records(records, str(tmp_path))
+        write_linkage(result, str(tmp_path))
+        os.replace(tmp_path, target)
+    except BaseException:
+        for leftover in (
+            tmp_path,
+            Path(f"{tmp_path}-journal"),
+            Path(f"{tmp_path}-wal"),
+            Path(f"{tmp_path}-shm"),
+        ):
+            leftover.unlink(missing_ok=True)
+        raise
+
+
 def link_records(records_path=None, db_path_arg=None, client=None,
                  model: str = "qwen-turbo") -> LinkageResult:
-    """Convenience: read records JSONL, NER, link, write KG. Returns result."""
+    """Convenience: read records JSONL, NER, link, rebuild KG. Returns result."""
     from . import from_jsonl, ner
     from .linkage import link as do_link
 
     records = from_jsonl(records_path or __import__("minekg", fromlist=["records_path"]).records_path())
     ner.extract_many(records, client=client, model=model)
     result = do_link(records, client=client)
-    write_records(records, db_path_arg)
-    write_linkage(result, db_path_arg)
+    rebuild_db(records, result, db_path_arg)
     return result
 
 
@@ -254,8 +285,10 @@ def load_dashscope_client():
         cfg = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None, "qwen-turbo"
+    if not isinstance(cfg, dict):
+        return None, "qwen-turbo"
     key = cfg.get("dashscope_api_key")
-    if not key:
+    if not isinstance(key, str) or not key:
         return None, "qwen-turbo"
     from .ner import make_client
 

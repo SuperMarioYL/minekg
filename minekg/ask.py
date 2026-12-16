@@ -105,8 +105,12 @@ def _find_person(q: str, db_path) -> tuple:
     """Return (canonical_id, matched_alias) for the person in the question."""
     conn = kg.connect(db_path)
     try:
+        # Only person aliases may satisfy a person mention. A longer
+        # time/place/org alias (e.g. 上个月) would otherwise win the
+        # longest-form match and answer for the wrong entity.
         rows = conn.execute(
-            "SELECT canonical_id, surface_form FROM aliases"
+            "SELECT canonical_id, surface_form FROM aliases "
+            "WHERE canonical_id LIKE 'person:%'"
         ).fetchall()
     finally:
         conn.close()

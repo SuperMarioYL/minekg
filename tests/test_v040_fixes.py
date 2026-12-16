@@ -4,7 +4,6 @@ Each test pins one defect found at tag v0.3.0 (see CHANGELOG [0.4.0]):
 duplicate record edges double-counting money and provenance, 0-based
 provenance line numbers, ask answering the wrong intent / fabricating an
 average, and the READMEs calling the shipped interactive resolve unshipped.
-This file also carries the strict version lockstep pin for 0.4.0.
 """
 
 from __future__ import annotations
@@ -235,17 +234,22 @@ class TestReadmeResolveClaims:
 
 
 # ---------------------------------------------------------------------------
-# fix-version-lockstep-v040 — strict lockstep pin for this release
+# version lockstep surfaces
+#
+# These assertions follow the current package version instead of a frozen
+# number; tests/test_v050_fixes.py carries the strict version pin so this file
+# never goes stale on the next bump.
 # ---------------------------------------------------------------------------
 
 
 class TestVersionLockstep:
-    def test_every_surface_is_040(self):
-        assert __version__ == "0.4.0"
-        assert (REPO_ROOT / "VERSION").read_text("utf-8").strip() == "0.4.0"
+    def test_every_surface_matches_package_version(self):
+        from minekg import __version__ as v
+
+        assert (REPO_ROOT / "VERSION").read_text("utf-8").strip() == v
         pyproject = (REPO_ROOT / "pyproject.toml").read_text("utf-8")
         m = re.search(r'^version = "([^"]+)"', pyproject, re.M)
-        assert m and m.group(1) == "0.4.0"
+        assert m and m.group(1) == v
 
     def test_newest_changelog_heading_equals_version(self):
         text = (REPO_ROOT / "CHANGELOG.md").read_text("utf-8")
@@ -253,15 +257,19 @@ class TestVersionLockstep:
         assert headings and headings[0] == __version__
 
     def test_site_json_surfaces(self):
+        from minekg import __version__ as v
+
         site = json.loads((REPO_ROOT / "web/site.json").read_text("utf-8"))
-        assert site["meta"]["implementation_version"] == "0.4.0"
-        assert site["meta"]["content_version"] == "v0.4.0"
-        assert "v0.4.0" in site["footer"]["tag"]["zh"]
-        assert "v0.4.0" in site["footer"]["tag"]["en"]
-        assert "v0.4.0" in site["demo"]["note"]["zh"]
-        assert "v0.4.0" in site["demo"]["note"]["en"]
+        assert site["meta"]["implementation_version"] == v
+        assert site["meta"]["content_version"] == f"v{v}"
+        assert f"v{v}" in site["footer"]["tag"]["zh"]
+        assert f"v{v}" in site["footer"]["tag"]["en"]
+        assert f"v{v}" in site["demo"]["note"]["zh"]
+        assert f"v{v}" in site["demo"]["note"]["en"]
 
     def test_demo_record_and_readmes_match(self):
+        from minekg import __version__ as v
+
         demo = json.loads(
             (REPO_ROOT / "docs/demo-results.json").read_text("utf-8")
         )
@@ -269,8 +277,8 @@ class TestVersionLockstep:
         assert json.loads(demo["steps"][0]["output"])["answer"] == "500.00 元"
         zh = (REPO_ROOT / "README.md").read_text("utf-8")
         en = (REPO_ROOT / "README.en.md").read_text("utf-8")
-        assert "v0.4.0 的真实规则导入" in zh
-        assert "on v0.4.0" in en
+        assert f"v{v} 的真实规则导入" in zh
+        assert f"on v{v}" in en
         assert "v0.3.0 的真实规则导入" not in zh
         assert "on v0.3.0" not in en
 
@@ -280,4 +288,4 @@ class TestVersionLockstep:
         from minekg.cli import app
 
         out = CliRunner().invoke(app, ["--version"]).output
-        assert "0.4.0" in out
+        assert __version__ in out

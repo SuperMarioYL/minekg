@@ -37,9 +37,10 @@ def _load_config() -> dict:
     if not p.exists():
         return {}
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        data = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _save_config(cfg: dict) -> None:
@@ -68,6 +69,8 @@ def config(
         return
     masked = None
     key = cfg.get("dashscope_api_key")
+    if not isinstance(key, str) or not key:
+        key = None
     if key:
         masked = key[:6] + "***" if len(key) > 6 else "***"
     console.print(f"home     : {home_dir()}")
@@ -94,7 +97,12 @@ def ingest(
     from . import ingest as do_ingest
 
     home_dir().mkdir(parents=True, exist_ok=True)
-    records = do_ingest.ingest(exports_dir)
+    try:
+        records = do_ingest.ingest(exports_dir)
+    except do_ingest.IngestError as exc:
+        for message in exc.errors:
+            console.print(f"[yellow]{message}[/yellow]", soft_wrap=True)
+        raise typer.Exit(1)
     table = Table(title=f"ingest: {len(records)} records → {records_path()}")
     table.add_column("source", style="cyan")
     table.add_column("count", justify="right")
@@ -113,8 +121,8 @@ def link(
     ),
 ) -> None:
     """Run 中文 NER + cross-source entity-linkage → SQLite KG + report."""
-    from . import from_jsonl, ner
-    from .kg import load_dashscope_client, reset_db, write_linkage, write_records
+    from . import from_jsonl, kg, ner
+    from .kg import load_dashscope_client
     from .linkage import link as do_link
 
     home_dir().mkdir(parents=True, exist_ok=True)
@@ -131,9 +139,7 @@ def link(
     ner.extract_many(records, client=client, model=model)
     result = do_link(records, client=client)
 
-    reset_db(db)
-    write_records(records, db)
-    write_linkage(result, db)
+    kg.rebuild_db(records, result, db)
 
     # report
     console.print(f"[green]linked {len(result.entities)} entities → {db}[/green]")
